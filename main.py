@@ -68,7 +68,7 @@ FALLBACK = (
 
 class Coin:
     __slots__ = ("created", "creator", "buyers", "buy_vol", "sell_vol",
-                 "creator_buy", "last_trade", "complete")
+                 "creator_buy", "last_trade", "complete", "peak_vq_sol")
 
     def __init__(self, slot, creator):
         self.created = slot
@@ -79,6 +79,7 @@ class Coin:
         self.creator_buy = 0
         self.last_trade = slot
         self.complete = False
+        self.peak_vq_sol = 30.0
 
 
 class Bot:
@@ -107,6 +108,10 @@ class Bot:
                 if coin is None:
                     continue
                 coin.last_trade = slot
+                coin.peak_vq_sol = max(
+                    coin.peak_vq_sol,
+                    int(e["virtual_quote_reserves"]) / SOL,
+                )
                 amount = int(e["quote_amount"])
                 if e["is_buy"]:
                     coin.buy_vol += amount
@@ -145,6 +150,10 @@ class Bot:
         if coin.sell_vol > cond["sell_ratio"] * max(1, coin.buy_vol):
             return False
         if coin.creator_buy < cond["creator_buy_min"] * SOL:
+            return False
+        # Never catch a falling knife: a coin that already dumped well
+        # below its peak reserves is distribution, not momentum.
+        if vq_sol < 0.72 * coin.peak_vq_sol:
             return False
         return True
 
